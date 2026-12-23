@@ -7,10 +7,11 @@
 </style><main><div class="line"><div><h1>Сравнение моделей</h1><p>Один набор заданий для всех участников</p></div><button id="export" disabled onclick="save('ranking.json',JSON.stringify(last,null,2))">Сохранить рейтинг</button></div>
 <div class="grid"><div class="card stack"><h2>Параметры запуска</h2>
 <label>Источник ответов<select id="mode" onchange="change()"><option>Демо · модели A и B</option><option>Ollama · на этом Mac</option></select></label>
-<div hidden id="local"><label>Теги моделей<input id="models" placeholder="qwen2.5:3b, qwen2.5:7b"></label><small>Только установленные локальные модели. Запросы к 127.0.0.1:11434.</small></div>
+<div hidden id="local"><label>Теги моделей<input id="models" placeholder="qwen2.5:3b, qwen2.5:7b"></label><small>Только установленные локальные модели. Запросы к 127.0.0.1:11434.</small><button id="discover" onclick="discover()">Найти модели на Mac</button><div class="row wrap" id="tags"></div></div>
 <div class="line"><h3>Задания</h3><button onclick="importTasks()">Открыть JSON</button></div>
 <textarea aria-label="Задания JSON" class="mono" id="tasks" rows="7"></textarea>
-<button id="run" class="primary" onclick="compare()">Запустить сравнение</button>
+<label class="row">Проходы<select class="grow" id="repeat" onchange="invalidate()"><option>1</option><option>3</option><option>5</option></select></label>
+<button id="run"  class="primary" onclick="compare()">Запустить сравнение</button>
 <small>Точное совпадение ответа без учёта регистра. При равном качестве побеждает более быстрая модель.</small>
 </div><div class="stack"><div class="card stack">
 <div class="line"><h2>Рейтинг</h2><span class="pill" id="kind">Нет запусков</span></div>
@@ -43,15 +44,29 @@ async function fit(){
  $('size').textContent=best?'≈ '+best[1]+' ГиБ памяти':'Уменьшите контекст'
  $('choices').innerHTML=r.choices.map(([n,s])=>'<p>'+esc(n)+' · '+s+' ГиБ</p>').join('')
 }
+function addTag(s){
+ const tags=new Set($('models').value.split(/[ ,]+/).filter(Boolean))
+ if(tags.has(s))tags.delete(s);else tags.add(s)
+ $('models').value=Array.from(tags).join(', ');invalidate()
+}
+function discover(){return job('discover',async()=>{
+ $('tags').replaceChildren()
+ const tags=await host('installed')
+ for(const [tag,size] of Object.entries(tags)){
+  let b=document.createElement('button');b.textContent=tag+' · '+(size/2**30).toFixed(1)+' ГиБ на диске'
+  b.onclick=()=>addTag(tag);$('tags').append(b)
+ }
+ if(!Object.keys(tags).length)notice('Нет установленных локальных моделей')
+})}
 function compare(){return job('run',async()=>{
  let local=$('mode').selectedIndex===1,tasks=$('tasks').value
  invalidate();let id=revision
- let {rows,attempts}=await host('compare',{local,tasks,models:$('models').value})
+ let repeat=Number($('repeat').value);let {rows,attempts}=await host('compare',{local,tasks,repeat,models:$('models').value})
  if(id!==revision)return
  $('answers').hidden=false
- $('audit').textContent=attempts.map(a=>(a.correct?'✓ ':'✗ ')+a.model+' · '+a.prompt+'\nОтвет — '+a.answer+'  /  Эталон — '+a.expected).join('\n\n')
- last={local,tasks:JSON.parse(tasks),rows,attempts};$('export').disabled=false
- $('kind').textContent=local?'Ollama':'Демо · время условное'
+ $('audit').textContent=attempts.map(a=>(a.correct?'✓ ':'✗ ')+a.model+' · '+a.ms.toFixed(3)+' мс · '+a.prompt+'\nОтвет — '+a.answer+'  /  Эталон — '+a.expected).join('\n\n')
+ last={local,repeat,tasks:JSON.parse(tasks),rows,attempts};$('export').disabled=false
+ $('kind').textContent=(local?'Ollama':'Демо · время условное')+' × '+repeat
  $('ratings').innerHTML='<div class="rank muted"><small>№</small><small>Модель</small><small>Качество</small><small>мс / задача</small></div>'+rows.map(([n,q,t],i)=>'<div class="rank"><strong>'+(i+1)+'</strong><b>'+esc(n)+'</b><div>'+q.toFixed(1)+'%<div class="track"><div style="width:'+q+'%"></div></div></div><span>'+t.toFixed(3)+'</span></div>').join('')
 })}
 const ready=(async()=>{$('tasks').value=JSON.stringify(await host('tasks'),null,2);await Promise.all([fit(),compare()])})()

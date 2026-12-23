@@ -9,4 +9,8 @@ $('tasks').value='[{}]';await compare()
 check($('export').disabled && $('toast').textContent.includes('prompt'),'invalid task')
 $('tasks').value=JSON.stringify(await host('tasks'),null,2);await compare()
 check(last.attempts.length===4 && $('audit').textContent.includes('Paris'),'audit')
+checkControls()
+$('repeat').value='3';await compare();check(last.attempts.length===12,'repeat')
+addTag('foo');addTag('foo');check(!$('models').value,'tags')
+$('repeat').value='1';await compare()
 return 'PASS · ranking, RAM, mode'

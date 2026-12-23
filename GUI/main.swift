@@ -142,6 +142,7 @@ window.contentMinSize=NSSize(width:760,height:560)
 window.contentView=view
 window.center()
 view.navigationDelegate=controller
+if !testing { window.setFrameAutosaveName(name+" Main Window") }
 view.configuration.userContentController.addScriptMessageHandler(controller,contentWorld:.page,name:"host")
 let source=try String(contentsOf:resources.appendingPathComponent("index.html"),encoding:.utf8)
 view.loadHTMLString(source,baseURL:nil)

@@ -27,4 +27,19 @@ class Tests(unittest.TestCase):
             self.assertEqual(conn.call_args.args,('127.0.0.1',11434))
             self.assertEqual(json.loads(conn.return_value.request.call_args.args[2])['model'],'tiny')
 
+    def test_adapter(self):
+        from http.server import BaseHTTPRequestHandler,HTTPServer
+        from threading import Thread
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self,*args): pass
+            def do_GET(self):
+                self.send_response(200 if self.path=='/api/tags' else 404)
+                self.end_headers()
+                self.wfile.write(b'{"models":[{"name":"demo","size":12},{"name":"remote","remote_host":"example.invalid"},{"name":"a:cloud"}]}')
+        with HTTPServer(('127.0.0.1',0),Handler) as server:
+            t=Thread(target=server.handle_request,daemon=True)
+            t.start()
+            self.assertEqual(arena.installed(server.server_port),{'demo':12})
+            t.join(3)
+
 unittest.main()

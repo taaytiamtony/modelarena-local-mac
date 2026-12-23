@@ -20,6 +20,26 @@ def fit(ram, context):
     estimates = [(name, round(size * .7 + 1 + context / 4096, 2)) for name,size in CATALOG]
     return [(n,m) for n,m in estimates if m <= ram * .75]
 
+def installed(port=11434):
+    conn=http.client.HTTPConnection('127.0.0.1',port,timeout=4)
+    try:
+        conn.request('GET','/api/tags')
+        reply=conn.getresponse()
+        if reply.status!=200:
+            raise ValueError(f'Ollama · HTTP {reply.status}')
+        items=json.load(reply).get('models',[])
+        return {m['name']:m.get('size',0) for m in items
+                if isinstance(m.get('name'),str) and not m.get('remote_host')
+                and not m.get('remote_model') and 'cloud' not in m['name'].lower()}
+    finally:
+        conn.close()
+
+def validate_models(models):
+    names=installed()
+    missing=[m for m in models if m not in names and m+':latest' not in names]
+    if missing:
+        raise ValueError('Нет среди локальных моделей · '+', '.join(missing))
+
 def generate(model, prompt):
     conn = http.client.HTTPConnection('127.0.0.1',11434,timeout=120)
     try:
@@ -67,6 +87,7 @@ def main():
     if not a.models:
         print('DEMO · synthetic answers and latency')
     try:
+        if a.models: validate_models(a.models)
         rows=benchmark(a.models or ['A','B'],json.loads(a.tasks.read_text()),generate if a.models else demo)
     except (OSError,ValueError,KeyError,http.client.HTTPException) as e:
         p.error(str(e))

@@ -23,3 +23,9 @@ __pycache__/
 /aquarium.html
 /private/
 /exports/
+*.bundle
+*.secret
+*.credentials
+*.mobileprovision
+/.env
+*.dSYM/
