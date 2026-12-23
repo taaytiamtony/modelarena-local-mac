@@ -1,0 +1,58 @@
+<style>.grid .stack{gap:11px}.rank{padding-block:8px!important}
+#hero{background:linear-gradient(115deg,#231f57,#5143be);color:white;position:relative;overflow:hidden;padding:22px;border-radius:16px}
+#hero small{color:#d5d5ff}#hero h1{margin:8px 0}
+#hero svg{position:absolute;right:0;bottom:-4px;width:43%;opacity:.85}
+.rank{display:grid;grid-template-columns:30px 1.4fr 1fr 1fr;gap:12px;padding:13px 0;align-items:center;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.track{background:#e8e8f4;height:6px;border-radius:6px;margin-top:6px}.track div{background:#7263db;height:100%;border-radius:6px}
+</style><main><div class="line"><div><h1>Сравнение моделей</h1><p>Один набор заданий для всех участников</p></div><button id="export" disabled onclick="save('ranking.json',JSON.stringify(last,null,2))">Сохранить рейтинг</button></div>
+<div class="grid"><div class="card stack"><h2>Параметры запуска</h2>
+<label>Источник ответов<select id="mode" onchange="change()"><option>Демо · модели A и B</option><option>Ollama · на этом Mac</option></select></label>
+<div hidden id="local"><label>Теги моделей<input id="models" placeholder="qwen2.5:3b, qwen2.5:7b"></label><small>Только установленные локальные модели. Запросы к 127.0.0.1:11434.</small></div>
+<div class="line"><h3>Задания</h3><button onclick="importTasks()">Открыть JSON</button></div>
+<textarea aria-label="Задания JSON" class="mono" id="tasks" rows="7"></textarea>
+<button id="run" class="primary" onclick="compare()">Запустить сравнение</button>
+<small>Точное совпадение ответа без учёта регистра. При равном качестве побеждает более быстрая модель.</small>
+</div><div class="stack"><div class="card stack">
+<div class="line"><h2>Рейтинг</h2><span class="pill" id="kind">Нет запусков</span></div>
+<details id="answers" hidden><summary>Ответы и эталоны</summary><div id="audit" class="mono" style="max-height:200px;overflow:auto"></div></details><div id="ratings">Запустите сравнение слева.</div>
+</div>
+<div class="card stack"><div class="line"><h2>ModelFit</h2><button onclick="detect()">Определить RAM</button></div>
+<div class="row"><label class="grow">Память, ГиБ<input type="number" id="ram" min="1" onchange="fit()"></label><label class="grow">Контекст, токенов<select id="ctx" onchange="fit()"><option>2048</option><option selected>4096</option><option>8192</option><option>16384</option><option>32768</option></select></label></div>
+<div id="hero"><svg viewBox="0 0 220 130" id="wave"></svg><small id="cpu"></small><h1 id="best">…</h1><div id="size"></div></div>
+<details><summary>Все варианты и допущения</summary><div id="choices"></div><small>Грубая оценка Q4 с резервом 25% RAM. Контекст влияет только на подбор.</small></details>
+</div></div></div></main>
+<script>
+$('wave').innerHTML=Array.from({length:18},(_,i)=>'<path d="M0 '+(132-i*3)+' C80 135 100 '+(10-i*3)+' 155 '+(80-i*3)+' S230 10 240 0" fill="none" stroke="#afaaff" stroke-width="1.3"/>').join('')
+let last,revision=0
+function invalidate(){
+ revision++;last=null;$('export').disabled=true;$('kind').textContent='Нет результата'
+ $('ratings').textContent='Запустите сравнение с текущими параметрами.';$('answers').hidden=true
+}
+for(const id of ['models','tasks'])$(id).oninput=invalidate
+function change(){
+ invalidate()
+ let local=$('mode').selectedIndex===1;$('local').hidden=!local;$('status').textContent=local?'Локальный Ollama':'Деморежим'
+}
+async function importTasks(){let s=await host('read');if(typeof s==='string'){$('tasks').value=s;invalidate()}}
+function detect(){$('ram').value='';return fit()}
+async function fit(){
+ $('best').textContent='…';$('size').textContent='';$('choices').textContent=''
+ let r=await host('fit',{ram:$('ram').value,context:$('ctx').value})
+ $('ram').value=r.ram;$('cpu').textContent=r.cpu+'  /  Самая крупная по оценке'
+ let best=r.choices.at(-1);$('best').textContent=best?best[0]:'Нет вариантов'
+ $('size').textContent=best?'≈ '+best[1]+' ГиБ памяти':'Уменьшите контекст'
+ $('choices').innerHTML=r.choices.map(([n,s])=>'<p>'+esc(n)+' · '+s+' ГиБ</p>').join('')
+}
+function compare(){return job('run',async()=>{
+ let local=$('mode').selectedIndex===1,tasks=$('tasks').value
+ invalidate();let id=revision
+ let {rows,attempts}=await host('compare',{local,tasks,models:$('models').value})
+ if(id!==revision)return
+ $('answers').hidden=false
+ $('audit').textContent=attempts.map(a=>(a.correct?'✓ ':'✗ ')+a.model+' · '+a.prompt+'\nОтвет — '+a.answer+'  /  Эталон — '+a.expected).join('\n\n')
+ last={local,tasks:JSON.parse(tasks),rows,attempts};$('export').disabled=false
+ $('kind').textContent=local?'Ollama':'Демо · время условное'
+ $('ratings').innerHTML='<div class="rank muted"><small>№</small><small>Модель</small><small>Качество</small><small>мс / задача</small></div>'+rows.map(([n,q,t],i)=>'<div class="rank"><strong>'+(i+1)+'</strong><b>'+esc(n)+'</b><div>'+q.toFixed(1)+'%<div class="track"><div style="width:'+q+'%"></div></div></div><span>'+t.toFixed(3)+'</span></div>').join('')
+})}
+const ready=(async()=>{$('tasks').value=JSON.stringify(await host('tasks'),null,2);await Promise.all([fit(),compare()])})()
+</script>
